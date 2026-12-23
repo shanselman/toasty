@@ -111,6 +111,62 @@ function Run-Toasty {
 }
 
 # ============================================================
+# Test Suite: Dry-run side effects
+# ============================================================
+Write-Host "`nDry-run Side Effect Tests" -ForegroundColor Cyan
+Write-Host ("=" * 40)
+
+function Get-ToastyUserState {
+    $state = [ordered]@{}
+    foreach ($path in @("HKCU:\Software\Classes\toasty", "HKCU:\Software\Toasty")) {
+        if (Test-Path $path) {
+            foreach ($key in @((Get-Item $path)) + @(Get-ChildItem $path -Recurse)) {
+                $values = [ordered]@{}
+                foreach ($name in ($key.GetValueNames() | Sort-Object)) {
+                    $values[$name] = $key.GetValue($name)
+                }
+                $state[$key.Name] = $values
+            }
+        }
+    }
+    $shortcut = Join-Path ([Environment]::GetFolderPath("Programs", "DoNotVerify")) "Toasty.lnk"
+    if (Test-Path $shortcut) {
+        $state["shortcut"] = [Convert]::ToBase64String([IO.File]::ReadAllBytes($shortcut))
+        $state["shortcutWriteTime"] = (Get-Item $shortcut).LastWriteTimeUtc.Ticks
+    }
+    return ($state | ConvertTo-Json -Compress -Depth 10)
+}
+
+$tempDir = Join-Path $env:TEMP ("toasty-test-" + [Guid]::NewGuid().ToString("N"))
+try {
+    New-Item -ItemType Directory -Path $tempDir | Out-Null
+    $dryRunEnv = @{ USERPROFILE = $tempDir; TEMP = $tempDir; TMP = $tempDir }
+    $cases = @(
+        @{ Name = "message"; Args = @("Preview", "--app", "claude", "--dry-run"); Expected = "[dry-run] Toast XML:" },
+        @{ Name = "register"; Args = @("--register", "--dry-run"); Expected = "[dry-run] Would register" },
+        @{ Name = "focus"; Args = @("--focus", "--dry-run"); Expected = "[dry-run] Would focus" },
+        @{ Name = "install"; Args = @("--install", "claude", "--dry-run"); Expected = "[dry-run] Install targets:" },
+        @{ Name = "uninstall"; Args = @("--uninstall", "--dry-run"); Expected = "[dry-run] Would check and remove hooks" }
+    )
+    foreach ($case in $cases) {
+        $before = Get-ToastyUserState
+        $r = Run-Toasty -Arguments $case.Args -Env $dryRunEnv -WorkingDirectory $tempDir
+        $after = Get-ToastyUserState
+        if ((Assert-ExitCode "$($case.Name) dry-run exits 0" 0 $r.ExitCode) -and
+            (Assert-OutputContains "$($case.Name) dry-run preview" $r.Stdout $case.Expected) -and
+            (Assert-Condition "$($case.Name) dry-run user state" ($before -ceq $after) "registry or shortcut changed") -and
+            (Assert-Condition "$($case.Name) dry-run files" (@(Get-ChildItem $tempDir -Force).Count -eq 0) "preview wrote files")) {
+            Pass "$($case.Name) dry-run leaves user state unchanged"
+        }
+    }
+}
+finally {
+    if (Test-Path $tempDir) {
+        Remove-Item -Path $tempDir -Recurse -Force
+    }
+}
+
+# ============================================================
 # Test Suite: Arguments
 # ============================================================
 Write-Host "`nArgument Parsing Tests" -ForegroundColor Cyan
