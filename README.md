@@ -256,7 +256,7 @@ Run the test suite after building:
 .\tests\test-toasty.ps1 -ExePath .\build\Release\toasty.exe
 ```
 
-Tests use `--dry-run` to validate argument parsing, preset icons, toast XML generation, install/uninstall logic, and ntfy configuration without showing actual notifications or modifying any config files.
+Tests use `--dry-run` to validate argument parsing, preset icons, toast XML generation, and ntfy configuration without showing notifications or changing registration. Dry-run previews also leave icon files, the Start Menu shortcut, and the saved focus target untouched; `--register --dry-run` and `--focus --dry-run` only describe their actions. The icon path in a preview shows where the icon would be extracted, not necessarily an existing file. Install/uninstall tests write disposable config files in temporary profiles and directories, leaving your agent settings untouched.
 
 ## License
 

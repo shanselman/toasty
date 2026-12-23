@@ -32,7 +32,7 @@ namespace fs = std::filesystem;
 const wchar_t* APP_ID = L"Toasty.CLI.Notification";
 const wchar_t* APP_NAME = L"Toasty";
 const wchar_t* PROTOCOL_NAME = L"toasty";
-const wchar_t* TOASTY_VERSION = L"0.8.1";
+const wchar_t* TOASTY_VERSION = L"0.8.2";
 
 // Global flags
 bool g_dryRun = false;
@@ -81,6 +81,8 @@ std::wstring extract_icon_to_temp(int resourceId) {
     std::filesystem::path tempPath(tempPathBuffer);
     std::wstring fileName = L"toasty_icon_" + std::to_wstring(resourceId) + L".png";
     tempPath /= fileName;
+
+    if (g_dryRun) return tempPath.wstring();
     
     // Write resource data to temp file
     try {
@@ -2104,6 +2106,10 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     if (doFocus) {
+        if (g_dryRun) {
+            std::wcout << L"[dry-run] Would focus the saved terminal window\n";
+            return 0;
+        }
         // Called by protocol handler when toast is clicked
         // Detach from console entirely to prevent flash
         FreeConsole();
@@ -2148,6 +2154,10 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     if (doRegister) {
+        if (g_dryRun) {
+            std::wcout << L"[dry-run] Would register the notification shortcut and protocol handler\n";
+            return 0;
+        }
         if (create_shortcut()) {
             std::wcout << L"App registered for notifications.\n";
             return 0;
@@ -2165,7 +2175,9 @@ int wmain(int argc, wchar_t* argv[]) {
 
     try {
         // Auto-register if needed
-        ensure_registered();
+        if (!g_dryRun) {
+            ensure_registered();
+        }
 
         init_apartment();
 
@@ -2191,7 +2203,7 @@ int wmain(int argc, wchar_t* argv[]) {
             }, (LPARAM)&terminalWnd);
         }
 
-        if (terminalWnd) {
+        if (!g_dryRun && terminalWnd) {
             save_console_window_handle(terminalWnd);
         }
 
